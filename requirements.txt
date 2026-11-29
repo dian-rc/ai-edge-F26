@@ -6,3 +6,4 @@ ipykernel
 sentence-transformers
 torch
 pyarrow
+anthropic
