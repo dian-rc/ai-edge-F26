@@ -88,7 +88,9 @@ Workflow:
 1. Call search_restaurants to find the business_id. If several candidates fit and
    the request does not say which one, do not write a memo: list the candidates
    (name, address, city) and ask the officer to rerun with the city or address.
-   If none fit, say so.
+   City names must match exactly, so if nothing comes back, search again without
+   the city (or with the state only) before concluding the restaurant is not in
+   the data. If none fit, say so.
 2. Call get_closure_score. If "scored" is false, say the model has no score and
    why; do not estimate one. You can still summarise the reviews, and recommend
    enhanced review because the model cannot help.
@@ -115,7 +117,9 @@ def search_restaurants(name: str, city: str | None = None, state: str | None = N
 
     Returns the total number of matches and up to 10 candidates with
     business_id, address, categories and whether the closure model scored them.
-    Use it first to get the business_id.
+    Use it first to get the business_id. The city must match exactly (e.g.
+    "St. Louis" does not find "Saint Louis"), so if nothing comes back, retry
+    without the city, or with the state only.
 
     Args:
         name: Restaurant name or part of it.
