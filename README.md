@@ -1,130 +1,126 @@
-# Restaurant closure early warning for small-business lenders
+# Restaurant loan due diligence: closure model + memo agent
 
-Predicts which restaurants close within 12 months, so a lender can decide which restaurant
-borrowers to review or monitor. Built on the Yelp Open Dataset for MIT 15.071 (The AI Edge),
-Project 1, by Shanthini, Dian and Mariana.
+An AI agent that drafts a due-diligence memo on a restaurant borrower for a small-business
+lender's credit officer. It combines a machine-learning estimate of the restaurant's chance
+of closing within 12 months with a summary of what its customers say, and recommends
+whether to proceed, monitor or refer the loan for enhanced review. Built on the Yelp Open
+Dataset for MIT 15.071 (The AI Edge) by Shanthini, Dian and Mariana.
 
-## Problem and prediction task
+- **Project 1, the closure model:** [docs/project1.md](docs/project1.md) (release
+  [`project1-final`](https://github.com/dian-rc/ai-edge-F26/releases/tag/project1-final))
+- **Project 2, the agent:** this page. Slides: _TODO link_ · Video: _TODO link_
 
-Restaurants fail often, and lenders see their borrowers' finances only through infrequent,
-backward-looking statements. We score each active restaurant's probability of closing in the
-next 12 months from public signals: business attributes, review statistics, and review text.
+## How it works
 
-- **Cutoff:** 2018-12-31. Features use only data on or before the cutoff; the label is closure
-  during 2019 (before the pandemic). Settings live in `src/config.py`.
-- **Active restaurant:** at least one review in the 6 months before the cutoff (3 and 12 tested).
-- **Label:** Yelp gives an open/closed flag but no closing date, so a restaurant counts as closed
-  if it is flagged closed and its last review falls in 2019. Flagged-closed restaurants whose last
-  review is *before* the cutoff may already have closed; the `closed` label counts them as
-  closures, the stricter `exclude` label drops them.
-- **Headline label: `exclude`.** `closed` includes restaurants that had likely already closed
-  before the cutoff, which inflates its scores; `closed` results are shown alongside for reference.
-- **Split by time:** train on the 2017-12-31 snapshot (2018 closures, 28,807 restaurants), test on
-  the 2018-12-31 snapshot (2019 closures, 30,080 restaurants, 9.4% closed; `exclude`: 29,041,
-  6.2% closed).
+```mermaid
+flowchart LR
+    U[Credit officer<br/>restaurant + city] --> A[Agent<br/>Claude Opus 5.5]
+    A -->|1 find it| S[search_restaurants]
+    A -->|2 risk| C[get_closure_score]
+    A -->|3 reviews| R[get_recent_reviews]
+    A --> M[Credit memo<br/>+ recommendation]
+    subgraph once [One-time scoring run]
+        P[Project 1 model<br/>tabular + review text] --> T[(closure_scores.parquet)]
+    end
+    T --> S
+    T --> C
+    Y[(Yelp reviews up to<br/>2018-12-31)] --> R
+```
 
-## Models
+The agent (`src/agent.py`) is Claude Opus 5.5 driven by the Anthropic SDK's tool runner.
+Claude decides which tools to call. Our Python functions run them locally, and the data
+never leaves the laptop. The memo's recommendation follows the model's risk band:
+**low** → proceed on standard terms, **elevated** → proceed with monitoring, **high**
+(riskiest 10%) → refer for enhanced review.
 
-| Model | Code | What it uses |
-|---|---|---|
-| Star rating rule | `src/baseline.py` | Lowest average star rating as of the cutoff = riskiest |
-| Recency rule | `src/tabular.py` | Longest time since the last review = riskiest |
-| Text | `src/text.py` | Last 20 pre-cutoff reviews embedded with `all-MiniLM-L6-v2`, averaged; logistic regression |
-| Tabular | `src/tabular.py` | Review volume, rating and recency statistics, location, chain size, cuisine; gradient boosting |
-| **Tabular + text** | `src/combined.py` | Tabular model plus the text model's out-of-fold risk score as one feature |
+Design choices:
+- **Scores are precomputed.** The Project 1 model needs about 16 GB of RAM to fit, so
+  `src/closure_scores.py` scores all 30,080 restaurants active on 2018-12-31 once, and the
+  agent looks scores up instantly. In 2019, 19.7% of high-band restaurants closed, against
+  3.8% in the low band. Average precision is 0.164, the same as in Project 1.
+- **The agent works as of 2018-12-31,** the model's cutoff. It uses only what the tools
+  return, never its own knowledge of a restaurant or later events. The 2019 outcomes are
+  available only to the evaluation (`actual_outcome()`), never to the agent.
+- **No invented numbers.** For a restaurant the model did not score, the agent says so and
+  recommends enhanced review. For an ambiguous name, it lists the candidates and asks
+  instead of guessing.
+- **Reviews are paraphrased, never quoted.** Yelp's dataset terms forbid publicly
+  displaying reviews.
 
-All models are scored by one function, `src/evaluate.py`. Business attributes and opening hours
-are excluded from the headline models: they are 2022 snapshots that leak which restaurants survived.
+> **TODO (Shanthini):** describe review retrieval once it replaces the placeholder
+> `get_recent_reviews`, which currently returns the 10 latest reviews before the cutoff.
+> **TODO (Dian):** describe the memo format once it replaces the placeholder `MEMO_FORMAT`.
 
-## Results (2019 test set)
+## Setup
 
-| Model | Avg precision, `exclude` | Avg precision, `closed` | Lift in riskiest 10%, `exclude` | Losses avoided per 1,000 loans, `exclude` |
-|---|---|---|---|---|
-| Random review | 0.064 | 0.096 | 1.0x | $42k |
-| Star rating | 0.059 | 0.092 | 0.9x | $37k |
-| Recency | 0.065 | 0.143 | 1.0x | $40k |
-| Text | 0.126 | 0.211 | 2.6x | $110k |
-| Tabular | 0.141 | 0.331 | 2.7x | $115k |
-| **Tabular + text** | **0.164** | **0.366** | **3.1x** | **$128k** |
+Tested with Python 3.13.15 on macOS.
 
-- **Star ratings do not predict closure**; the combined model does, and review text adds to the
-  tabular model on both labels (paired bootstrap 95% interval for the gain in average precision:
-  +0.015 to +0.031 on `exclude`, +0.027 to +0.043 on `closed`).
-- **Calibrated:** in the riskiest tenth, predicted vs actual closure rates are 19.7% vs 18.9%
-  (`exclude`) and 36.4% vs 36.1% (`closed`).
-- **Dollar impact** (`src/impact.py`): reviewing the riskiest 10% of a 1,000-loan restaurant
-  portfolio each year, using SBA 7(a) figures (1.26% annual charge-off rate, $175k median loan,
-  19% lender loss after the guarantee; `src/sba.py`). This is an upper bound: it assumes defaults
-  are spread like closures and that reviewing a loan prevents its loss. With `closed` the
-  combined model avoids $161k (38% of expected losses).
-- Charts and tables for the slides: `results/` (start with `model_comparison.png`).
-
-## Reproduce the results
-
-Tested with Python 3.13.15 on two laptops, reproducing the files in `results/`. **The text steps
-need about 18 GB of RAM** (they load all restaurant review text) and use the GPU if available.
-Times below are from Apple-silicon Macs; the first `src.combined` run varied most between laptops.
-
-1. **Environment:** create a virtual environment and install `requirements.txt`
-   (`python -m venv .venv`, activate it, `pip install -r requirements.txt`).
-2. **Data:** download the [Yelp Open Dataset](https://www.yelp.com/dataset), accept its terms, and
-   put `yelp_academic_dataset_business.json` and `yelp_academic_dataset_review.json` in `data/`.
+1. `python -m venv .venv`, activate it, then `pip install -r requirements.txt`.
+2. Download the [Yelp Open Dataset](https://www.yelp.com/dataset), accept its terms, and put
+   `yelp_academic_dataset_business.json` and `yelp_academic_dataset_review.json` in `data/`.
    The data is not in this repository: Yelp's terms do not allow redistribution.
-3. Run from the project folder, in order:
+3. `python -m src.data`: builds the restaurant review file (about 4 minutes).
+4. `python -m src.closure_scores`: scores every restaurant and saves
+   `models/closure_scores.parquet`. It needs about 16 GB of RAM. The first run embeds about
+   1.4M reviews (15 minutes to 2 hours, depending on the laptop); after that it takes
+   under a minute.
+5. Create a key at [console.anthropic.com](https://console.anthropic.com) and put it in a
+   file named `.env` in the project folder: `ANTHROPIC_API_KEY=sk-ant-...`. Git ignores
+   `.env`, so never commit the key or paste it into code.
 
-| Command | Time | Output |
-|---|---|---|
-| `python -m src.data` | ~4 min | `data/restaurant_reviews.parquet`, restaurant reviews only; prints business shape `(150346, 14)` |
-| `python -m src.labels` | ~1 min | Restaurants and closure rates per split (should match the numbers above) |
-| `python -m src.baseline` | ~1 min | Star-rating rule results |
-| `python -m src.impact` | ~2 min | Tabular model: calibration, dollar impact, active-window sensitivity, in `results/` |
-| `python -m src.combined` | First run: 15 min to 2 hours, depending on the laptop (keep it plugged in); then 1-5 min | All models compared, bootstrap, impact and calibration of the combined model, in `results/` |
+## Usage
 
-The first `src.combined` run embeds about 1.4M reviews and caches them in `models/`; that is
-almost all of its run time. Results are deterministic: rerunning reproduces the files in
-`results/` byte for byte (on another machine, up to floating-point noise in the last decimals).
+```
+python -m src.agent "Bar One, Philadelphia"
+python -m src.agent "Bar One, Philadelphia" --save memo.md
+```
 
-Optional: `python -m src.sba` re-derives the loan assumptions hard-coded in `src/impact.py`. It
-needs "FOIA - 7(a) (FY2010-FY2019)" from [data.sba.gov](https://data.sba.gov/en/dataset/7-a-504-foia),
-downloaded in a browser (the site blocks scripts) and saved as
-`data/FOIA_7a_FY2010_FY2019_asof_260930.csv`. A newer download has a different "asof" date in its
-name: rename it, or change `SBA_7A_PATH` in `src/sba.py`.
+The terminal shows each tool call, then the memo. A memo takes about 15 seconds and costs
+about $0.07 in API usage. From Python, `write_memo(request)` in `src.agent` returns the memo
+plus the tool calls and token usage. Condensed from a memo in `results/example_memos/`:
+
+> **Recommendation:** Refer for enhanced review before approval
+> The model gives Bar One a 19.7% chance of closing within 12 months, against 5.8% for the
+> average restaurant (95th percentile, high band). Reviews were mostly 4 to 5 stars through
+> April 2018, but the two most recent were 2 and 3 stars, and new reviews have slowed sharply.
+
+## Evaluation
+
+> **TODO (Dec 5):** sample restaurants, how memos compare with what actually happened in
+> 2019, successes and failure modes.
+
+## Limitations and path to production
+
+- **A 2018 snapshot.** Scores and reviews stop at 2018-12-31, and the agent only knows
+  restaurants in the Yelp dataset that were active then. The model generalizes to new
+  restaurants (Project 1 tested it on a later year than it was trained on), but scoring
+  them needs current data.
+- **Path to production:** a licensed live data feed (reviews and business details), nightly
+  batch scoring into the score table, and retraining on recent years before trusting the
+  probabilities. The agent itself would not change.
+- **The model supports review, not decline.** About 80% of high-band restaurants do not
+  close within the year. Memos are drafts for a credit officer, who makes the decision.
+- **Closure is inferred from Yelp** (closed flag and last review), so it can also mean a
+  relocation or new owners.
 
 ## Repository layout
 
 ```
-src/        shared code: config.py (settings), data.py, labels.py, features.py, evaluate.py,
-            baseline.py, tabular.py, text.py, combined.py, sba.py, impact.py
-notebooks/  exploration, one per person: data exploration, tabular model, text model
-results/    tables and charts produced by the commands above
-data/       Yelp and SBA files (local only, git-ignored)
-models/     review embedding cache (local only, git-ignored)
+src/        agent.py (memo agent), closure_scores.py (score table and lookups),
+            and the Project 1 pipeline: config, data, labels, features, tabular, text,
+            combined, evaluate, baseline, sba, impact
+results/    example_memos/ (agent output); Project 1 tables and charts
+docs/       project1.md (the closure model in full)
+notebooks/  exploration, one per person
+data/, models/, .env    local only, git-ignored
 ```
-
-## Limitations
-
-- **Closure dates are inferred** from the last review; "closed" can also mean relocation or new
-  owners. Restaurants with no late-2019 reviews that closed in 2020 may be counted as 2019 closures.
-- **One test year.** The bootstrap covers which restaurants were sampled, not whether results
-  hold in other years.
-- **Probabilities run slightly low** (5.4% predicted vs 6.2% actual on `exclude`) because 2018,
-  the training year, had fewer closures than 2019.
-- **Many false alarms:** about 80% of restaurants flagged in the riskiest 10% do not close, so the
-  model suits monitoring and review, not automatic decline.
-- **Text partly encodes restaurant type** (independent cuisines riskier, chains safer), which
-  overlaps with the tabular chain and cuisine features.
-- **Yelp coverage:** only restaurants listed and reviewed on Yelp; the closure flag is as of 2022.
 
 ## Use of AI
 
-As the course encourages, we used generative AI throughout: Claude Code (Anthropic) helped write
-and modify code, debug, explore the data, make charts, and draft documentation, including this
-README. Its contributions are attributed in the history: commits it helped write carry a
-"Co-Authored-By: Claude" line, and pull requests it helped draft say "Generated with Claude Code".
-
-The team made and owns the decisions: the stakeholder and problem framing, the cutoff and label
-design, the leakage rules, the model comparison, and the interpretation. We verified the results
-rather than taking them on trust: the evaluation function reproduces the tabular model's
-published scores, results were rerun from scratch on a second laptop with matching outputs, and
-each pull request's description records how it was checked. Responsibility for the correctness
-of everything submitted remains with us.
+Claude is part of the product: the agent calls Claude Opus 5.5 through the Anthropic API
+to choose tools and write memos. We also used Claude Code (Anthropic) to help write and
+modify code, debug, and draft documentation, including this README. Commits it helped write
+carry a "Co-Authored-By: Claude" line. The team made and owns the decisions: the
+stakeholder, the agent's workflow and guardrails, and the interpretation. We checked the
+agent's memos against the data it was given, and the closure scores against the Project 1
+results. More detail on Project 1 is in [docs/project1.md](docs/project1.md#use-of-ai).

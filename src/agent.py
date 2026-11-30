@@ -208,8 +208,13 @@ def write_memo(request, client=None, on_tool_call=None):
         messages=[{"role": "user", "content": request}],
     )
     tool_calls, last = [], None
+    usage = {"input_tokens": 0, "output_tokens": 0}
     for message in runner:
         last = message
+        usage["input_tokens"] += (message.usage.input_tokens
+                                  + (message.usage.cache_read_input_tokens or 0)
+                                  + (message.usage.cache_creation_input_tokens or 0))
+        usage["output_tokens"] += message.usage.output_tokens
         for block in message.content:
             if block.type == "tool_use":
                 tool_calls.append({"name": block.name, "input": block.input})
@@ -223,7 +228,7 @@ def write_memo(request, client=None, on_tool_call=None):
     elif last.stop_reason == "tool_use":
         memo += f"\n\n[Stopped after {MAX_TOOL_ROUNDS} tool rounds without finishing.]"
     return {"memo": memo, "tool_calls": tool_calls, "stop_reason": last.stop_reason,
-            "model": last.model}
+            "model": last.model, "usage": usage}
 
 
 def main():
