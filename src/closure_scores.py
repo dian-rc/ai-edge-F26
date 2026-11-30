@@ -8,8 +8,9 @@ works in two steps:
    Fits the combined text-plus-tabular model (src.combined) on the headline
    "exclude" label and saves every restaurant's closure probability as of the
    cutoff (2018-12-31) to models/closure_scores.parquet (local only, never
-   committed). Same run time as src.combined: 1-5 minutes once the review
-   embeddings are cached.
+   committed). The first run embeds the reviews, like src.combined (15 minutes
+   to 2 hours); once the embeddings are cached it takes under a minute (25 to
+   50 seconds on our laptops). Either way it needs about 16 GB of RAM.
 
 2. Look up instantly, from the agent or a notebook:
        from src.closure_scores import search_restaurants, get_closure_score
@@ -237,7 +238,9 @@ TOOL_SPECS = [
         "description": ("Find restaurants by name, optionally in a city and state. Returns "
                         "candidates with their business_id, address and whether the closure "
                         "model scored them. Use it first to get the business_id, and ask the "
-                        "user if several candidates match."),
+                        "user if several candidates match. The city must match exactly (e.g. "
+                        "'St. Louis' does not find 'Saint Louis'), so if nothing comes back, "
+                        "retry without the city, or with the state only."),
         "input_schema": {
             "type": "object",
             "properties": {
@@ -271,10 +274,17 @@ _TOOLS = {"search_restaurants": search_restaurants, "get_closure_score": get_clo
 
 
 def call_tool(name, arguments):
-    """Run the tool `name` with a dict of arguments, as the agent requests it."""
+    """Run the tool `name` with a dict of arguments, as the agent requests it.
+
+    Bad requests (unknown tool, missing or unexpected arguments) come back as
+    {"error": ...} so the agent can correct itself instead of crashing.
+    """
     if name not in _TOOLS:
-        return {"error": f"Unknown tool {name!r}"}
-    return _TOOLS[name](**arguments)
+        return {"error": f"Unknown tool {name!r}; available: {sorted(_TOOLS)}"}
+    try:
+        return _TOOLS[name](**(arguments or {}))
+    except TypeError as e:
+        return {"error": f"Bad arguments for {name}: {e}"}
 
 
 if __name__ == "__main__":
