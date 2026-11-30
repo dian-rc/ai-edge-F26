@@ -43,6 +43,7 @@ MAX_TOKENS = 16000
 MAX_TOOL_ROUNDS = 10
 ENV_PATH = config.PROJECT_ROOT / ".env"
 
+MAX_CANDIDATES = 10
 N_REVIEWS = 10
 MAX_REVIEW_CHARS = 1200
 
@@ -109,15 +110,18 @@ def _json(obj):
 def search_restaurants(name: str, city: str | None = None, state: str | None = None) -> str:
     """Find restaurants by name, optionally in a city and two-letter state.
 
-    Returns candidates with business_id, address, categories and whether the
-    closure model scored them. Use it first to get the business_id.
+    Returns the total number of matches and up to 10 candidates with
+    business_id, address, categories and whether the closure model scored them.
+    Use it first to get the business_id.
 
     Args:
         name: Restaurant name or part of it.
         city: City, e.g. "Philadelphia".
         state: Two-letter state code, e.g. "PA".
     """
-    return _json(_search_restaurants(name, city=city, state=state, limit=10))
+    matches = _search_restaurants(name, city=city, state=state, limit=1_000_000)
+    return _json({"total_matches": len(matches), "shown": min(len(matches), MAX_CANDIDATES),
+                  "candidates": matches[:MAX_CANDIDATES]})
 
 
 @beta_tool
@@ -125,7 +129,9 @@ def get_closure_score(business_id: str) -> str:
     """Get the model's probability that the restaurant closes within 12 months of
     2018-12-31, its percentile and risk band among active restaurants, the facts
     behind the score, and caveats to mention. If "scored" is false there is no
-    score: say so and do not estimate one.
+    score: say so and do not estimate one. In "context",
+    restaurants_with_same_name is the chain size including this restaurant:
+    1 means an independent restaurant, not part of a chain.
 
     Args:
         business_id: The id returned by search_restaurants.
