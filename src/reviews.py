@@ -91,7 +91,7 @@ WARNING_PATTERNS = {
         r"\bchanged (?:hands|owners|ownership)\b", r"\b(?:was|been) sold\b",
     ],
     "closing or reduced operations": [
-        r"\b(?:closing|closed) (?:down|for good|permanently|its doors|their doors)\b",
+        r"\b(?:closing|closed) (?:down|for good(?! friday)|permanently|its doors|their doors)\b",
         r"\bgoing out of business\b", r"\bclosing soon\b", r"\breduced (?:hours|menu)\b",
     ],
     "health or hygiene": [
@@ -105,6 +105,21 @@ WARNING_PATTERNS = {
 }
 _WARNING_RE = {label: re.compile("|".join(pats), re.IGNORECASE)
                for label, pats in WARNING_PATTERNS.items()}
+
+# A match is ignored when the words just before or after it show it is not a
+# warning sign. For closing: closing time ("closing soon, it was 9:45 pm"), wishes
+# ("this place should be closed down"), and other businesses ("behind a closed-down
+# Jack in the Box"). Found by reading matched reviews.
+_NOISE = {
+    "closing or reduced operations": (
+        re.compile(r"(?:\bshould|\bneeds? to|\bought to|\bdeserves? to|\bwhy isn't|\bwhy is this|"
+                   r"\bhope (?:they|it)|\bwe've)\s+(?:\S+\s+){0,3}$|\ba\s+$", re.IGNORECASE),
+        re.compile(r"^.{0,40}?(?:for the (?:night|day|evening|holiday|season)|parts? of|"
+                   r"\bminutes?\b|\bhours?\b|\d\s*(?:am|pm)\b|\d{1,2}[:.]\d{2}|o'clock|\btime\b)",
+                   re.IGNORECASE),
+    ),
+}
+_NOISE_WINDOW = 40
 
 REVIEW_COLUMNS = ["review_id", "business_id", "date", "stars", "text"]
 
@@ -184,8 +199,21 @@ def load_reviews(business_id):
     return df.sort_values(["date", "review_id"]).reset_index(drop=True)
 
 
+def _is_warning(label, rx, text):
+    """Whether any match of rx in text survives the noise filters for its label."""
+    noise = _NOISE.get(label)
+    for m in rx.finditer(text):
+        if noise is None:
+            return True
+        before = text[max(0, m.start() - _NOISE_WINDOW):m.start()]
+        after = text[m.end():m.end() + _NOISE_WINDOW]
+        if not (noise[0].search(before) or noise[1].search(after)):
+            return True
+    return False
+
+
 def _warnings(text):
-    return [label for label, rx in _WARNING_RE.items() if rx.search(text)]
+    return [label for label, rx in _WARNING_RE.items() if _is_warning(label, rx, text)]
 
 
 def _half_year(d):
