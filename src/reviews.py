@@ -47,6 +47,7 @@ N_LATEST = 4
 N_PER_THEME = 2
 MAX_WARNING_REVIEWS = 4
 WARNING_WINDOW_MONTHS = 12
+TREND_MONTHS = 24  # star rating by half-year covers this many months
 MAX_REVIEW_CHARS = 1200
 # A review "touches" a theme when its similarity to the theme is at least this.
 # Set per theme near the 85th percentile of similarities in a sample of 40
@@ -127,16 +128,19 @@ REVIEW_COLUMNS = ["review_id", "business_id", "date", "stars", "text"]
 # ---- Setup: lookup table and theme vectors ---------------------------------------
 
 def build_lookup():
-    """Each restaurant's pre-cutoff reviews from the last WARNING_WINDOW_MONTHS, plus
-    at least its latest POOL_SIZE, sorted by business_id so lookups read only a small
-    part of the file."""
+    """Each restaurant's pre-cutoff reviews from the last TREND_MONTHS (which covers
+    the warning-sign window too), plus at least its latest POOL_SIZE, sorted by
+    business_id so lookups read only a small part of the file. Each row also keeps
+    the restaurant's total number of pre-cutoff reviews, since the file holds only
+    some of them."""
     from src.data import load_restaurant_reviews
 
     reviews = load_restaurant_reviews(columns=REVIEW_COLUMNS)
     before = reviews[reviews["date"] < _end_of_day(config.CUTOFF)]
     before = before.sort_values(["business_id", "date", "review_id"])
+    before["reviews_before_cutoff"] = before.groupby("business_id")["review_id"].transform("size")
     newest_rank = before.groupby("business_id").cumcount(ascending=False)
-    window_start = config.CUTOFF - pd.DateOffset(months=WARNING_WINDOW_MONTHS)
+    window_start = config.CUTOFF - pd.DateOffset(months=max(TREND_MONTHS, WARNING_WINDOW_MONTHS))
     keep = before[(newest_rank < POOL_SIZE) | (before["date"] > window_start)]
     keep.to_parquet(LOOKUP_PATH, index=False, row_group_size=20_000)
     return keep
@@ -193,10 +197,16 @@ def _embed(reviews):
 def load_reviews(business_id):
     """The restaurant's pre-cutoff reviews, oldest first (recent ones only if the lookup exists)."""
     path = LOOKUP_PATH if LOOKUP_PATH.exists() else config.RESTAURANT_REVIEWS_PATH
-    df = pq.read_table(path, columns=REVIEW_COLUMNS,
+    columns = REVIEW_COLUMNS + (["reviews_before_cutoff"] if path == LOOKUP_PATH else [])
+    df = pq.read_table(path, columns=columns,
                        filters=[("business_id", "==", business_id)]).to_pandas()
     df = df[df["date"] < _end_of_day(config.CUTOFF)]
     return df.sort_values(["date", "review_id"]).reset_index(drop=True)
+
+
+def _total_reviews(df):
+    """All of the restaurant's pre-cutoff reviews, even if df holds only some (lookup file)."""
+    return int(df["reviews_before_cutoff"].iloc[0]) if "reviews_before_cutoff" in df else len(df)
 
 
 def _is_warning(label, rx, text):
@@ -228,7 +238,7 @@ def get_review_evidence(business_id):
     """A varied set of pre-cutoff reviews and simple review statistics for the memo."""
     df = load_reviews(business_id)
     result = {"business_id": business_id, "as_of": f"{config.CUTOFF:%Y-%m-%d}",
-              "reviews_found": len(df)}
+              "reviews_found": _total_reviews(df) if len(df) else 0}
     if df.empty:
         return {**result, "note": "No reviews on or before the cutoff."}
 
@@ -250,10 +260,13 @@ def get_review_evidence(business_id):
         themes[theme] = {"reviews_touching_theme": int(touches.sum()),
                          "average_stars_of_those": _stars(pool.loc[touches, "stars"])}
 
-    window_start = config.CUTOFF - pd.DateOffset(months=WARNING_WINDOW_MONTHS)
-    recent = df[df["date"] > window_start]
+    # Windows start the day after (cutoff - n months), so they hold exactly n months.
+    window_start = _end_of_day(config.CUTOFF - pd.DateOffset(months=WARNING_WINDOW_MONTHS))
+    recent = df[df["date"] >= window_start]
     flags = recent["text"].map(_warnings)
-    flagged = recent[flags.map(bool)]
+    # astype(bool): with no recent reviews the mask is empty and untyped, and pandas
+    # would read it as column labels instead of a row filter.
+    flagged = recent[flags.map(bool).astype(bool)]
     warning_counts = pd.Series([w for ws in flags for w in ws], dtype=object).value_counts()
     for rid, ws in zip(flagged["review_id"].iloc[::-1].head(MAX_WARNING_REVIEWS),
                        flags[flagged.index].iloc[::-1]):
@@ -269,7 +282,7 @@ def get_review_evidence(business_id):
         reviews.append({"date": f"{r['date']:%Y-%m-%d}", "stars": int(r["stars"]),
                         "chosen_because": reasons, "text": text})
 
-    two_years = df[df["date"] > config.CUTOFF - pd.DateOffset(months=24)]
+    two_years = df[df["date"] >= _end_of_day(config.CUTOFF - pd.DateOffset(months=TREND_MONTHS))]
     trend = [{"period": p, "reviews": len(g), "average_stars": _stars(g["stars"])}
              for p, g in two_years.groupby(two_years["date"].map(_half_year))]
 
