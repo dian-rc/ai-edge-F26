@@ -1,37 +1,37 @@
 # Credit memo: Sonic Drive-In, 615 S Main St, Ashland City, TN
 **Recommendation:** Refer for enhanced review before approval | **Risk band:** not scored | **As of:** 2018-12-31
 
-**Bottom line:** Send this for enhanced review before approval. The closure model has no score because the restaurant had no Yelp reviews in the six months before the cutoff. With only three reviews over six years, there is very little outside evidence about it.
+**Bottom line:** Send this to enhanced review. The closure model has no score for this restaurant, and with only three reviews in about six years, the reviews can't stand in for a score.
 
 ## Key numbers
-The model has no score because the restaurant counted as inactive at the cutoff (no Yelp reviews from July to December 2018). There are 3 reviews in total. The newest is from 2018-06-18, 196 days before the cutoff.
+The model has no score because the restaurant had no Yelp reviews in the six months before 2018-12-31, so it doesn't count as active. There are 3 reviews in total, and the newest is from 2018-06-18.
 
 ## What customers say
-- **Food and menu appeal:** Earlier reviewers liked the food. One said it was fresh for fast food, and another valued a shake that is hard to find elsewhere (Dec 2012, Jul 2013).
-- **Slow service:** A reviewer said service at this location gets slow later in the evening (Dec 2012).
-- **Equipment and order quality:** The most recent customer received smaller desserts than ordered. Staff said a machine was not working properly (Jun 2018).
-- **Complaint handling:** In the same visit, the customer could not find a manager or get contact details to complain. The fix offered seemed unlikely to solve the problem (Jun 2018).
+- **Equipment and portions:** A customer got sundaes that looked smaller than they should, and staff said a machine wasn't working properly (Jun 2018).
+- **Handling complaints:** The same customer couldn't reach a manager. The replacement receipt had no contact details for feedback, and the only offer was another sundae from the same faulty machine (Jun 2018).
+- **Food and menu:** Earlier customers called the food fresh for fast food and liked the menu, especially the shakes (Dec 2012–Jul 2013).
+- **Speed:** One customer said service at this location gets slow later in the evening (Dec 2012).
 
-**Trend:** Too few reviews to tell. The two older reviews were 4 stars and the only 2018 review was 1 star, but three reviews cannot show a trend.
+**Trend:** Too few reviews to tell. The only recent review (1 star, H1 2018) is much worse than the two 4-star reviews from 2012–2013, but three reviews aren't enough to show a trend.
 
 ## Risk factors and mitigants
 **Concerns:**
-- No score, and no reviews for 196 days, so we can't confirm from this data that it's still operating.
-- The latest review (1 star) points to broken equipment and no manager on site.
-- Only 3 reviews in about six years, so there is almost no evidence about demand.
+- No score, and no reviews since June 2018, so we have no recent sign that the restaurant is operating normally.
+- The latest review (1 star) describes broken equipment and no manager on site, which points to weak operations.
+- There are only 3 reviews in total, so the customer evidence is very thin.
 
 **Mitigants:**
-- Earlier reviews (4 stars each) were positive about food quality and the menu.
-- The problems in the latest review come from a single visit, not a repeated pattern.
+- None of the reviews from the last 12 months mention closing, a change of owner, health problems or staffing.
+- The 2012–2013 reviews were positive (4 stars each) about food quality.
 
 ## Before approval, check
-- No reviews since June 2018, so confirm the restaurant is open and trading. Use a site visit and recent sales records.
-- A machine was reported broken in June 2018, so check whether equipment has been repaired or replaced, and whether any of the loan would pay for it.
-- The reviewer could not find a manager, so confirm who manages the site day to day and who owns it now.
-- The data shows nothing about its links to other locations with this name, so confirm whether it is a franchise and whether the franchise agreement is in good standing.
+- Confirm the restaurant is open and trading, since there have been no reviews for more than six months.
+- Get recent financials and sales data to replace the missing model score.
+- Ask whether the faulty equipment from June 2018 was repaired or replaced, and whether any loan money would go to equipment.
+- Confirm who manages the site day to day, given the report that no manager could be found.
 
 ## Caveats
-The model cannot help here, so this decision rests on the borrower's documents and checks. Three reviews over six years are too few to judge how the business is doing.
+The model can't help here, and three reviews spread over six years tell us little about how the business is doing now.
 
 ---
 *Prepared by an AI assistant from the Project 1 closure model and Yelp reviews up to 2018-12-31. Reviews are paraphrased, not quoted. This memo supports the credit officer's decision; it does not make it.*
