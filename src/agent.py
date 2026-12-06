@@ -9,6 +9,7 @@ reads its recent reviews and writes a short risk memo for a credit officer.
 Setup, once per laptop:
 - pip install -r requirements.txt   (adds the `anthropic` package)
 - python -m src.closure_scores      (builds models/closure_scores.parquet)
+- python -m src.reviews             (fast review lookup; optional but ~10x quicker)
 - Put your Anthropic API key in a file named .env in the project folder:
       ANTHROPIC_API_KEY=sk-ant-...
   .env is git-ignored; never paste a key into code or a notebook.
@@ -17,10 +18,9 @@ The agent works as of the cutoff (2018-12-31), like the scores: it is told to
 use only what the tools return, never later events or its own knowledge of a
 restaurant.
 
-Placeholders for teammates (the rest of the loop stays as is):
-- get_recent_reviews: returns the latest pre-cutoff reviews as raw text, for
-  Claude to summarise. Shanthini's review retrieval replaces it.
-- MEMO_FORMAT: Dian's memo design replaces it.
+Reviews come from src.reviews.get_review_evidence: the latest few, the ones
+most about service, cleanliness, price and food, any with warning signs, and
+review statistics.
 """
 
 import argparse
@@ -29,13 +29,12 @@ import os
 import sys
 
 import anthropic
-import pyarrow.parquet as pq
 from anthropic import beta_tool
 
 from src import config
 from src.closure_scores import get_closure_score as _get_closure_score
 from src.closure_scores import search_restaurants as _search_restaurants
-from src.labels import _end_of_day
+from src.reviews import get_review_evidence as _get_review_evidence
 
 MODEL = "claude-opus-5-5"
 EFFORT = "medium"
@@ -44,37 +43,74 @@ MAX_TOOL_ROUNDS = 10
 ENV_PATH = config.PROJECT_ROOT / ".env"
 
 MAX_CANDIDATES = 10
-N_REVIEWS = 10
-MAX_REVIEW_CHARS = 1200
 
-# PLACEHOLDER: Dian's memo design replaces this.
-MEMO_FORMAT = """\
-# Credit memo: <restaurant name>, <city, state>
-**Recommendation:** <one of the three below> | **As of:** 2018-12-31
+# The three recommendations, in order of caution. The memo states exactly one of
+# them, so the evaluation can read it back with recommendation_of().
+RECOMMENDATIONS = (
+    "Proceed: standard terms",
+    "Proceed with monitoring",
+    "Refer for enhanced review before approval",
+)
 
-## Closure risk
-Model probability of closing within 12 months, percentile and risk band, compared
-with the average restaurant, and the facts behind it.
+# Memo layout, designed for a credit officer reading top-down: decision first,
+# then the numbers, then the evidence, then what to check before approving.
+MEMO_FORMAT = f"""\
+# Credit memo: <restaurant name>, <street address>, <city, state>
+**Recommendation:** <one of the three below, word for word> | **Risk band:** <low, elevated, high or not scored> | **As of:** 2018-12-31
+
+**Bottom line:** <one or two sentences: the recommendation and the single biggest
+reason for it, in plain words a busy officer can act on.>
+
+## Key numbers
+A two-column Markdown table (Measure | Value), with these rows from get_closure_score:
+- Chance of closing within 12 months: the probability, then "(average x%; high band from y%)"
+- Percentile among active restaurants
+- Text-only model: the text_model_probability
+- Average stars, last 12 months: the value, then the lifetime average in brackets
+- Reviews in the last 12 months: the count, then the total in brackets
+- Days since the newest review
+- Chain: "Independent" if restaurants_with_same_name is 1, else "n locations with this name"
+Show probabilities as percentages with one decimal. If the restaurant is not scored,
+replace the table with one sentence saying the model has no score and why, then the
+review count and the date of the newest review from get_review_evidence.
 
 ## What customers say
-Three to five themes from recent reviews (for example service, food quality,
-cleanliness, price, wait times, management changes), each paraphrased in your own
-words with the month of the reviews behind it. Note whether sentiment is
-improving or worsening.
+Three or four themes, one bullet each: a bold theme label, then a paraphrase in your
+own words, then the months of the reviews behind it in brackets, e.g. (Mar-May 2018).
+Never quote reviews and never use quotation marks around customer wording. Then one
+line starting **Trend:** improving, stable, worsening, or too few reviews to tell,
+with the reason.
 
 ## Risk factors and mitigants
-Short bullets: what raises concern, what offsets it.
+**Concerns:** up to three bullets. **Mitigants:** up to three bullets. Each bullet
+names the evidence (a number above or a review theme), not a general statement.
+
+## Before approval, check
+Two to four specific things the officer should verify, each tied to something in
+this memo (for example: a review mentions new owners, so confirm current ownership;
+no reviews for months, so confirm the restaurant is operating). Skip generic items
+that apply to every loan.
 
 ## Caveats
-The model caveats that matter for this decision, in one or two lines.
+One or two lines, only the model caveats that matter for this decision.
 
 Recommendation, from the risk band (the model supports review, not automatic decline):
-- low: "Proceed: standard terms"
-- elevated: "Proceed with monitoring"
-- high: "Refer for enhanced review before approval"
-You may move one step more cautious if the reviews show clear warning signs
-(for example reports of closing, ownership change, or health violations); say why.
-Keep the memo under 350 words."""
+- low: "{RECOMMENDATIONS[0]}"
+- elevated: "{RECOMMENDATIONS[1]}"
+- high or not scored: "{RECOMMENDATIONS[2]}"
+You may move one step more cautious if the reviews show clear warning signs (for
+example reports of closing, ownership change or health violations); if you do, say
+so in the bottom line. Never move to a less cautious step than the band gives.
+Keep the memo under 350 words, not counting the Key numbers table."""
+
+# Appended by write_memo() to every memo (not to clarifying questions), so the
+# disclaimer is always there and always worded the same way.
+MEMO_FOOTER = (
+    "---\n"
+    f"*Prepared by an AI assistant from the Project 1 closure model and Yelp reviews up to "
+    f"{config.CUTOFF:%Y-%m-%d}. Reviews are paraphrased, not quoted. This memo supports the "
+    "credit officer's decision; it does not make it.*"
+)
 
 SYSTEM_PROMPT = f"""\
 You assist a credit officer at a small-business lender who is deciding whether to
@@ -94,7 +130,9 @@ Workflow:
 2. Call get_closure_score. If "scored" is false, say the model has no score and
    why; do not estimate one. You can still summarise the reviews, and recommend
    enhanced review because the model cannot help.
-3. Call get_recent_reviews and read them for themes.
+3. Call get_review_evidence and read the reviews for themes. Use its counts
+   (star rating by half-year, theme counts, warning signs) for the trend, and
+   confirm any keyword-flagged warning sign by reading that review.
 4. Write the memo in this format:
 
 {MEMO_FORMAT}
@@ -146,35 +184,24 @@ def get_closure_score(business_id: str) -> str:
     return _json(_get_closure_score(business_id))
 
 
-def recent_reviews(business_id, n=N_REVIEWS):
-    """The restaurant's latest n reviews dated on or before the cutoff, newest first."""
-    table = pq.read_table(config.RESTAURANT_REVIEWS_PATH,
-                          columns=["business_id", "date", "stars", "text"],
-                          filters=[("business_id", "==", business_id)])
-    df = table.to_pandas()
-    df = df[df["date"] < _end_of_day(config.CUTOFF)].sort_values("date", ascending=False)
-    rows = []
-    for r in df.head(n).itertuples():
-        text = r.text if len(r.text) <= MAX_REVIEW_CHARS else r.text[:MAX_REVIEW_CHARS] + " [...]"
-        rows.append({"date": f"{r.date:%Y-%m-%d}", "stars": int(r.stars), "text": text})
-    return {"business_id": business_id, "reviews_before_cutoff": len(df),
-            "shown": len(rows), "reviews": rows}
-
-
-# PLACEHOLDER: Shanthini's review retrieval replaces this tool.
 @beta_tool
-def get_recent_reviews(business_id: str) -> str:
-    """Get the restaurant's most recent customer reviews written on or before
-    2018-12-31 (date, stars, text), newest first, to identify themes such as
-    service, food quality, cleanliness and price.
+def get_review_evidence(business_id: str) -> str:
+    """Get a varied set of the restaurant's customer reviews written on or before
+    2018-12-31, about 8 to 14 in all: the latest few, the ones most about each
+    theme (service, cleanliness, price_value, food_quality), and any from the last
+    12 months that mention a warning sign (ownership change, closing, health or
+    hygiene, staffing). Each review says why it was chosen ("chosen_because").
+    Also returns the star rating by half-year, how many of the latest 50 reviews
+    touch each theme and their average stars, and warning-sign counts. Warning
+    signs are keyword matches: read the review to confirm before relying on one.
 
     Args:
         business_id: The id returned by search_restaurants.
     """
-    return _json(recent_reviews(business_id))
+    return _json(_get_review_evidence(business_id))
 
 
-TOOLS = [search_restaurants, get_closure_score, get_recent_reviews]
+TOOLS = [search_restaurants, get_closure_score, get_review_evidence]
 
 
 # ---- Agent -------------------------------------------------------------------
@@ -191,8 +218,18 @@ def load_env(path=ENV_PATH):
                 os.environ.setdefault(key.strip(), value.strip().strip("'\""))
 
 
+def recommendation_of(memo):
+    """The recommendation stated in a memo, or None if it has none (for example a
+    question asking which location is meant)."""
+    for line in memo.splitlines():
+        if line.startswith("**Recommendation:**"):
+            return next((r for r in RECOMMENDATIONS if r in line), None)
+    return None
+
+
 def write_memo(request, client=None, on_tool_call=None):
-    """Run the agent on one request. Returns the memo text and the tool calls made.
+    """Run the agent on one request. Returns the memo text, the tool calls made and
+    the token usage (input and output tokens, summed over all API calls).
 
     on_tool_call(name, input) is called for each tool call, e.g. to print a trace.
     """
@@ -231,6 +268,8 @@ def write_memo(request, client=None, on_tool_call=None):
         memo += "\n\n[Memo cut off: hit the output limit.]"
     elif last.stop_reason == "tool_use":
         memo += f"\n\n[Stopped after {MAX_TOOL_ROUNDS} tool rounds without finishing.]"
+    if recommendation_of(memo):
+        memo += "\n\n" + MEMO_FOOTER
     return {"memo": memo, "tool_calls": tool_calls, "stop_reason": last.stop_reason,
             "model": last.model, "usage": usage}
 

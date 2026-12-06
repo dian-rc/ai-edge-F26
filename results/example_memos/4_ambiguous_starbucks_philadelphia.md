@@ -1,20 +1,18 @@
-I found 10 Starbucks locations in Philadelphia, PA, so I haven't written a memo yet. I can't tell from the request which one you're lending to.
+I didn't write a memo because 10 Starbucks locations in Philadelphia match your request, and I can't tell which one the loan is for.
 
-| # | Address | Closure model score available? |
-|---|---------|-------------------------|
-| 1 | 8515 Germantown Ave | Yes |
-| 2 | 254 South 15th St | Yes |
-| 3 | 1900 Market St | Yes |
-| 4 | 1201 Market St | Yes |
-| 5 | 3901 Walnut St | Yes |
-| 6 | 1500 Market St, Ste 465 | Yes |
-| 7 | 200 Washington Square W | No |
-| 8 | 3218 Market St | No |
-| 9 | 1755 N 13th St | No |
-| 10 | 1128 Walnut St | No |
+| # | Name | Address | City | Has a closure score? |
+|---|------|---------|------|------------------------|
+| 1 | Starbucks | 8515 Germantown Ave | Philadelphia, PA | Yes |
+| 2 | Starbucks | 254 South 15th St | Philadelphia, PA | Yes |
+| 3 | Starbucks | 1900 Market St | Philadelphia, PA | Yes |
+| 4 | Starbucks | 1201 Market St | Philadelphia, PA | Yes |
+| 5 | Starbucks | 3901 Walnut St | Philadelphia, PA | Yes |
+| 6 | Starbucks | 1500 Market St, Ste 465 | Philadelphia, PA | Yes |
+| 7 | Starbucks | 200 Washington Square W | Philadelphia, PA | No |
+| 8 | Starbucks | 3218 Market St | Philadelphia, PA | No |
+| 9 | Starbucks | 1755 N 13th St | Philadelphia, PA | No |
+| 10 | Starbucks | 1128 Walnut St | Philadelphia, PA | No |
 
-**Please run this again with the street address** of the location you're considering, for example "Starbucks, 1900 Market St, Philadelphia."
+Please run the request again with the street address of the location you're assessing, for example "Starbucks, 1900 Market St, Philadelphia". Locations 7 to 10 have no closure score from the model, so for any of those the memo would recommend enhanced review.
 
-For locations 7–10, the model has no closure risk score. I could still summarise their reviews, but I'd recommend enhanced review because the model can't help with the decision.
-
-Also, please confirm who the borrower is. Starbucks is a large chain, so the applicant may be a franchisee or a business operating one location rather than the chain itself. That would affect how much weight the score for one location should get.
+**Who is the borrower?** Starbucks is a large chain, and many of its stores are run by the company itself or by licensees such as hotels, universities and offices. Before going further, check who the applicant is and what their relationship to the brand is. The closure score covers the location, not the borrower's own finances.
