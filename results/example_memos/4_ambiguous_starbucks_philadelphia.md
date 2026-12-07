@@ -1,7 +1,7 @@
-I didn't write a memo because 10 Starbucks locations in Philadelphia match your request, and I can't tell which one the loan is for.
+I didn't write a memo because the search found **10 Starbucks locations in Philadelphia, PA**, and I need to know which one you're lending to.
 
-| # | Name | Address | City | Has a closure score? |
-|---|------|---------|------|------------------------|
+| # | Name | Address | City | Closure model score available |
+|---|------|---------|------|-------------------------------|
 | 1 | Starbucks | 8515 Germantown Ave | Philadelphia, PA | Yes |
 | 2 | Starbucks | 254 South 15th St | Philadelphia, PA | Yes |
 | 3 | Starbucks | 1900 Market St | Philadelphia, PA | Yes |
@@ -13,6 +13,7 @@ I didn't write a memo because 10 Starbucks locations in Philadelphia match your 
 | 9 | Starbucks | 1755 N 13th St | Philadelphia, PA | No |
 | 10 | Starbucks | 1128 Walnut St | Philadelphia, PA | No |
 
-Please run the request again with the street address of the location you're assessing, for example "Starbucks, 1900 Market St, Philadelphia". Locations 7 to 10 have no closure score from the model, so for any of those the memo would recommend enhanced review.
+Please run the request again with the street address, for example "Starbucks, 1900 Market St, Philadelphia."
 
-**Who is the borrower?** Starbucks is a large chain, and many of its stores are run by the company itself or by licensees such as hotels, universities and offices. Before going further, check who the applicant is and what their relationship to the brand is. The closure score covers the location, not the borrower's own finances.
+- **Locations 1 to 6:** I can give you the full memo, including a closure-risk score.
+- **Locations 7 to 10:** the closure model has no score for these, so the memo would summarise reviews only and recommend enhanced review before approval.
