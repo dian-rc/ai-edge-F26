@@ -104,7 +104,7 @@ $1.90) and checks each run. Full results:
 | Check | Result |
 |---|---|
 | Behaved as expected (memo, candidate list or "not in the data") | 25 / 25 |
-| Recommendation follows the risk band | 22 / 22 |
+| Recommendation follows the risk band (unscored: refer) | 22 / 22 |
 | No invented score for unscored restaurants | 2 / 2 |
 | Found "St. Louis" listed as "Saint Louis" | 1 / 1 |
 | Review text copied (6-word runs) | 2 short phrases, e.g. a promotion's name |
@@ -113,9 +113,10 @@ Failure modes:
 - **The agent defers to the model.** It never raised caution a step. For the two missed
   closures, it turned review warnings (pest reports; recent 1-star reviews and a staffing
   complaint) into checks but still said proceed. In our data, health complaints don't
-  predict extra closures, but staffing, ownership and especially closing mentions do.
-  **Next step:** let those confirmed signs raise caution, tested on a fresh sample.
-- **Memos run long:** median 437 words against a 350-word target.
+  predict extra closures, but staffing, ownership and especially closing mentions do,
+  and the prompt's examples name health violations but not staffing. **Next step:** fix
+  those examples and let confirmed signs raise caution, tested on a fresh sample.
+- **Memos run long:** median 393 words of body text against a 350-word target.
 - **Facts aren't checked automatically.** Hand checks found occasional slips (a wrong
   month, "about half" for 7 of 10), so a person should still read each memo.
 
