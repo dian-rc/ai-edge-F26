@@ -8,14 +8,14 @@ Agent: claude-opus-5-5, run on the 25 cases from `python -m src.eval_sample` (fi
 |---|---|
 | Behaved as expected (memo, or a question / not-found reply) | 25/25 (100%) |
 | Scored the right restaurant (memo cases) | 22/22 (100%) |
-| Recommendation follows the risk band | 22/22 (100%) |
+| Recommendation follows the risk band (unscored: refer) | 22/22 (100%) |
 | One step more cautious than the band | 0 |
 | Less cautious than the band (not allowed) | 0 |
 | No invented score for unscored restaurants | 2/2 (100%) |
 | Found the restaurant despite a different city spelling | 1/1 (100%) |
 | Memos with quotation marks | 2 |
 | Memos with a 6-word run copied from a review | 2 |
-| Memos over 350 words (excluding table) | 22 of 22; median 437 words |
+| Memos over 350 words (body text only) | 22 of 22; median 393 words |
 
 ## Recommendation vs what happened in 2019
 

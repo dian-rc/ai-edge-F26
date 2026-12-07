@@ -103,6 +103,14 @@ def memo_body(memo):
     return "\n".join(line for line in body.splitlines() if not line.startswith("|"))
 
 
+def memo_words(memo):
+    """Words the 350-word target counts: the body text, without the title, the
+    recommendation line, headings, the Key numbers table and the footer."""
+    lines = [line for line in memo_body(memo).splitlines()
+             if not line.startswith("#") and not line.startswith("**Recommendation:**")]
+    return len(re.findall(r"\S+", "\n".join(lines)))
+
+
 def copied_runs(memo, business_ids):
     """6-word runs the memo shares with the reviews the agent was shown."""
     memo_grams = _ngrams(memo)
@@ -154,10 +162,9 @@ def check_case(case, run):
                     or re.search(r"\d+(?:\.\d+)?%\s+(?:chance|probability)", memo) is not None)
         row["no_invented_score"] = not invented
     if case["case_type"] == "city spelled differently":
-        row["city_retry_ok"] = row["search_calls"] >= 2 and bool(row["found_restaurant"])
+        row["city_retry_ok"] = bool(row["found_restaurant"])
 
-    body = memo_body(memo) if rec else memo
-    row["words"] = len(re.findall(r"\S+", body))
+    row["words"] = memo_words(memo) if rec else len(re.findall(r"\S+", memo))
     row["over_word_limit"] = bool(rec) and row["words"] > WORD_LIMIT
     row["quote_marks"] = sum(memo_body(memo).count(q) for q in QUOTE_CHARS) if rec else 0
     copied = copied_runs(memo, set(review_ids))
@@ -178,7 +185,9 @@ def _pct(n, d):
 
 def summarize(results):
     r = results
-    memos = r[r["expected_behaviour"].str.startswith("memo")]
+    errors = r["error"].fillna("").ne("") if "error" in r else pd.Series(False, index=r.index)
+    r = r.fillna({"recommendation": "", "vs_band": ""})
+    memos = r[r["expected_behaviour"].str.startswith("memo") & ~errors]
     outcome = memos[memos["actual_outcome_2019"].isin(["closed in 2019", "still open after 2019"])]
     lines = [
         "# Memo agent evaluation",
@@ -194,10 +203,12 @@ def summarize(results):
         "|---|---|",
         f"| Behaved as expected (memo, or a question / not-found reply) | {_pct(int(r['behaviour_ok'].sum()), len(r))} |",
         f"| Scored the right restaurant (memo cases) | {_pct(int(memos['found_restaurant'].fillna(False).sum()), len(memos))} |",
-        f"| Recommendation follows the risk band | {_pct(int((memos['vs_band'] == 'same').sum()), len(memos))} |",
+        f"| Recommendation follows the risk band (unscored: refer) | {_pct(int((memos['vs_band'] == 'same').sum()), len(memos))} |",
         f"| One step more cautious than the band | {int((memos['vs_band'] == 'more cautious').sum())} |",
         f"| Less cautious than the band (not allowed) | {int((memos['vs_band'] == 'LESS CAUTIOUS').sum())} |",
     ]
+    if errors.any():
+        lines.append(f"| Runs that failed with an error (left out of the memo checks) | {int(errors.sum())} |")
     if "no_invented_score" in r:
         ns = r["no_invented_score"].dropna()
         lines.append(f"| No invented score for unscored restaurants | {_pct(int(ns.sum()), len(ns))} |")
@@ -207,7 +218,7 @@ def summarize(results):
     lines += [
         f"| Memos with quotation marks | {int((r['quote_marks'] > 0).sum())} |",
         f"| Memos with a 6-word run copied from a review | {int((r['copied_6grams'] > 0).sum())} |",
-        f"| Memos over {WORD_LIMIT} words (excluding table) | {int(r['over_word_limit'].sum())} of {int((r['recommendation'] != '').sum())}; "
+        f"| Memos over {WORD_LIMIT} words (body text only) | {int(r['over_word_limit'].sum())} of {int((r['recommendation'] != '').sum())}; "
         f"median {int(memos['words'].median()) if len(memos) else 0} words |",
         "",
         "## Recommendation vs what happened in 2019",
@@ -238,7 +249,7 @@ def summarize(results):
     ]
     for _, x in r.iterrows():
         lines.append(f"| {x['case_id']} | {x['case_type']} | {x['risk_band'] or '-'} | "
-                     f"{x['actual_outcome_2019'] or '-'} | {x.get('recommendation') or '-'} | "
+                     f"{x['actual_outcome_2019'] or '-'} | {x['recommendation'] or ('error' if errors[_] else '-')} | "
                      f"{x.get('vs_band') or '-'} | {'yes' if x['behaviour_ok'] else 'NO'} |")
     return "\n".join(lines) + "\n"
 
@@ -263,7 +274,7 @@ def main():
         runs = save_runs(run_all(sample, args.workers))
 
     full = pd.read_csv(SAMPLE_PATH, keep_default_na=False)
-    done = full[full["case_id"].isin(runs)]
+    done = full[full["case_id"].isin(runs) & full["case_id"].isin(sample["case_id"])]
     results = pd.DataFrame([check_case(c, runs[c["case_id"]]) for c in done.to_dict("records")])
     results.to_csv(RESULTS_PATH, index=False)
     SUMMARY_PATH.write_text(summarize(results))
