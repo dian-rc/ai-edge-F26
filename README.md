@@ -8,7 +8,7 @@ for MIT 15.071 (The AI Edge) by Shanthini, Dian and Mariana.
 
 - **Project 1, the closure model:** [docs/project1.md](docs/project1.md) (release
   [`project1-final`](https://github.com/dian-rc/ai-edge-F26/releases/tag/project1-final))
-- **Project 2, the agent:** this page. Slides: _TODO link_ · Video: _TODO link_
+- **Project 2, the agent:** this page. [Slides](https://mitprod-my.sharepoint.com/:p:/g/personal/dian21_mit_edu/IQBog4LFGU5AQIkNOd3eehMyAfwpBzVrnF_h1wKDro-D0Z4?e=9Q5yBP) · [Video](https://youtu.be/QcTsweo2ZZY)
 
 ## How it works
 
